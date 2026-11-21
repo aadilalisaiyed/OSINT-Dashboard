@@ -1,0 +1,374 @@
+/* Reference-inspired glass: a translucent surface, a reflection, and light behind it.
+   Dense tables retain an opaque background. All overlays ignore pointer input. */
+:root {
+  --glass-background: rgba(17, 18, 24, 0.62);
+  --glass-border: rgba(221, 227, 247, 0.16);
+  --glass-reflection: rgba(255, 255, 255, 0.065);
+  --glass-blur: 20px;
+  --crimson-light: rgba(255, 35, 62, 0.13);
+}
+
+.landing {
+  background:
+    radial-gradient(ellipse 700px 500px at 80% 17%, #7e102429, transparent 75%),
+    radial-gradient(ellipse 900px 550px at 4% 42%, #6a10201c, transparent 75%),
+    radial-gradient(ellipse 650px 850px at 95% 71%, #730e261d, transparent 70%),
+    var(--bg-primary);
+}
+
+.landing-nav {
+  position: sticky;
+  top: 0;
+  background: linear-gradient(120deg, #15151b9e, #0b0c10b3 60%, #35111b70);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(140%);
+  border-bottom: 1px solid #ffffff1a;
+  box-shadow:
+    inset 0 1px #ffffff0a,
+    0 12px 45px #00000024;
+  z-index: 30;
+}
+
+.hero {
+  isolation: isolate;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 24px -30px 0 38%;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(#ff49690c 1px, transparent 1px),
+    linear-gradient(90deg, #ff49690c 1px, transparent 1px),
+    radial-gradient(#ff657e61 0.6px, transparent 0.9px);
+  background-size:
+    68px 68px,
+    68px 68px,
+    17px 17px;
+  -webkit-mask-image: radial-gradient(ellipse, #0009, transparent 72%);
+  mask-image: radial-gradient(ellipse, #0009, transparent 72%);
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 30% -7% -26% 42%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse, #f51c3b24, transparent 65%);
+}
+.hero-kicker {
+  background: linear-gradient(120deg, #ffffff0b, #0e0e1599);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-color: #e7d9e22b;
+  box-shadow: inset 0 1px #ffffff08;
+}
+
+.glass-panel,
+.capabilities > div,
+.workflow-card,
+.feature-card,
+.product-preview,
+.preview-evidence,
+.source-panel,
+.investigation-form {
+  position: relative;
+  background:
+    linear-gradient(135deg, var(--glass-reflection), transparent 36%),
+    radial-gradient(ellipse at 0 100%, var(--crimson-light), transparent 66%),
+    var(--glass-background);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  box-shadow:
+    inset 0 1px 0 #ffffff0b,
+    inset 0 -1px 0 #ff426017,
+    0 12px 36px #00000026;
+}
+.glass-panel::before,
+.capabilities > div::before,
+.workflow-card::before,
+.feature-card::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 28%;
+  top: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #f9ecf447, transparent);
+  pointer-events: none;
+}
+.capabilities > div,
+.workflow-card,
+.feature-card,
+.stat-card {
+  transition:
+    transform 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+.capabilities > div:hover,
+.workflow-card:hover,
+.feature-card:hover,
+.stat-card:hover {
+  transform: translateY(-4px);
+  border-color: #ff5a756b;
+  box-shadow:
+    inset 0 1px #ffffff14,
+    inset 0 -22px 40px #ff233e0b,
+    0 12px 34px #00000045,
+    0 0 28px #ff233e0c;
+}
+.feature-card {
+  padding: 27px 23px;
+  border-radius: 4px;
+}
+.feature-card::after,
+.stat-card::after {
+  content: '';
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  width: 11px;
+  height: 11px;
+  border-top: 1px solid #ff617c59;
+  border-right: 1px solid #ff617c59;
+  pointer-events: none;
+}
+.workflow-card > svg,
+.feature-card > svg,
+.capabilities svg {
+  filter: drop-shadow(0 0 10px #ff233e7d);
+}
+.workflow-card:not(:last-child)::after {
+  box-shadow: 0 0 8px #ff233e66;
+}
+
+.floating-intel {
+  background:
+    linear-gradient(125deg, #ffffff14, transparent 42%),
+    linear-gradient(0deg, #9d153b33, transparent 65%), #1410188c;
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  border-color: #ff5a7596;
+  box-shadow:
+    inset 0 1px #ffffff2b,
+    inset 0 -1px #ff233e66,
+    0 0 28px #ff233e26,
+    0 18px 45px #0000004d;
+}
+.floating-intel::before,
+.floating-intel::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: #ff91a3;
+  border-style: solid;
+  pointer-events: none;
+}
+.floating-intel::before {
+  top: -4px;
+  left: -4px;
+  border-width: 1px 0 0 1px;
+}
+.floating-intel::after {
+  right: -4px;
+  bottom: -4px;
+  border-width: 0 1px 1px 0;
+}
+.product-preview {
+  background-color: #0e0f15a3;
+  box-shadow:
+    inset 0 1px #ffffff17,
+    0 24px 90px #530e252b;
+}
+.preview-top,
+.panel-heading {
+  background: linear-gradient(110deg, #ffffff06, transparent 55%, #ff233e05);
+  border-bottom-color: #e8d3e119;
+}
+.preview-sidebar {
+  background: linear-gradient(0deg, #7a16352b, #12131b70);
+}
+.preview-network {
+  background-color: #08090d3d;
+  box-shadow: inset 0 0 70px #ff233e07;
+}
+.preview-network svg line {
+  stroke: #d33455;
+  filter: drop-shadow(0 0 2px #ff233e3d);
+}
+.preview-network svg rect {
+  fill: #17131dd9;
+  stroke: #8e546460;
+}
+.preview-network svg circle[stroke] {
+  filter: drop-shadow(0 0 8px #ff233e80);
+}
+.final-cta {
+  background:
+    linear-gradient(120deg, #ffffff04, transparent 45%),
+    radial-gradient(ellipse at 50% 100%, #a4163838, transparent 70%), #1010164d;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px #ffffff0a;
+}
+
+/* A visible light field behind application panels makes their translucency real. */
+.app-layout {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 800px 600px at 10% 65%, #81113125, transparent 75%),
+    radial-gradient(ellipse 950px 500px at 95% 18%, #6f14262b, transparent 75%), #09090d;
+}
+.app-layout::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background-image:
+    linear-gradient(#b8b7da05 1px, transparent 1px),
+    linear-gradient(90deg, #b8b7da05 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: linear-gradient(120deg, transparent 10%, black, transparent 95%);
+  mask-image: linear-gradient(120deg, transparent 10%, black, transparent 95%);
+}
+.sidebar {
+  background:
+    linear-gradient(120deg, #ffffff04, transparent 70%),
+    radial-gradient(ellipse at 0 95%, #7f123439, transparent 65%), #0c0c12b8;
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+  backdrop-filter: blur(24px) saturate(130%);
+  border-right-color: #eee3fb1a;
+  box-shadow:
+    inset -1px 0 #ffffff03,
+    15px 0 60px #0000001a;
+}
+.app-topbar {
+  background: linear-gradient(115deg, #18182096, #0c0d14a6 65%, #4f132333);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+  border-bottom-color: #eee3fb1a;
+  box-shadow: inset 0 1px #ffffff09;
+}
+.stat-card {
+  background:
+    linear-gradient(130deg, #ffffff08, transparent 45%),
+    radial-gradient(ellipse at 0 100%, #a11e392e, transparent 80%), #12131a80;
+}
+.stat-card:nth-child(2),
+.stat-card:nth-child(3) {
+  background:
+    linear-gradient(130deg, #ffffff0a, transparent 45%),
+    radial-gradient(ellipse at 100% 100%, #77374c17, transparent 75%), #12131a80;
+}
+.panel-heading::after {
+  content: '';
+  flex-shrink: 0;
+  width: 16px;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, #ae708b66 0 2px, transparent 2px 5px);
+  margin-left: auto;
+}
+.panel-heading > :nth-child(2) {
+  margin-left: auto;
+}
+.panel-heading:has(> :nth-child(2))::after {
+  display: none;
+}
+table {
+  background: var(--surface-primary);
+}
+thead {
+  background: var(--surface-elevated);
+}
+.source-result {
+  background: linear-gradient(125deg, #ffffff04, transparent 55%), #14121b6b;
+  border-color: #c6b5d220;
+  box-shadow: inset 0 1px #ffffff05;
+}
+.graph-canvas {
+  background-color: #07090e77;
+  box-shadow: inset 0 0 100px #8d183514;
+}
+.graph-details {
+  background: linear-gradient(130deg, #ffffff04, transparent 60%), #14111ba6;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+.graph-controls .icon-button,
+.button.secondary {
+  background: linear-gradient(125deg, #ffffff09, transparent 70%), #14131d6e;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px #ffffff0b;
+}
+.timeline-dot {
+  box-shadow: 0 0 12px #ff233e66;
+}
+.workspace-tabs button.active::after {
+  box-shadow: 0 0 16px #ff233eb3;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-panel,
+  .capabilities > div,
+  .workflow-card,
+  .feature-card,
+  .product-preview,
+  .preview-evidence,
+  .source-panel,
+  .investigation-form {
+    background-color: #14141b;
+  }
+  .floating-intel,
+  .landing-nav,
+  .sidebar,
+  .app-topbar {
+    background-color: #141018;
+  }
+}
+@media (max-width: 1150px) {
+  .floating-intel {
+    left: 50%;
+  }
+}
+@media (max-width: 900px) {
+  .floating-intel {
+    left: 38%;
+  }
+}
+@media (max-width: 767px) {
+  :root {
+    --glass-blur: 12px;
+  }
+  .hero::before {
+    inset: 37% -30px -10% 0;
+  }
+  .hero::after {
+    inset: 45% -25% -10% -10%;
+  }
+  .floating-intel {
+    left: 40%;
+  }
+  .feature-card {
+    padding: 23px 18px;
+  }
+  .landing-nav .nav-links.open {
+    background: #14121be8;
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capabilities > div:hover,
+  .workflow-card:hover,
+  .feature-card:hover,
+  .stat-card:hover {
+    transform: none;
+  }
+}

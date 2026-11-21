@@ -1,0 +1,146 @@
+/* The user-supplied image is served locally and fades into the rest of the site. */
+.landing {
+  position: relative;
+  isolation: isolate;
+}
+.landing-backdrop {
+  position: absolute;
+  inset: 0 0 auto;
+  height: max(840px, 56.28vw);
+  z-index: -1;
+  pointer-events: none;
+  background: url('/assets/atlas-intelligence-background.png') center top / cover no-repeat;
+  -webkit-mask-image: linear-gradient(#000 0%, #000 73%, transparent 100%);
+  mask-image: linear-gradient(#000 0%, #000 73%, transparent 100%);
+}
+.hero::before,
+.hero::after {
+  display: none;
+}
+.hero-hud {
+  position: absolute;
+  width: 56%;
+  height: 90%;
+  top: 0;
+  right: -20px;
+  pointer-events: none;
+}
+.hero-hud .floating-intel {
+  top: 38%;
+  left: 48%;
+}
+.hero-hud .globe-caption {
+  left: 20%;
+  right: 8%;
+  bottom: 8%;
+}
+.hud-reticle {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-color: #ff5b74aa;
+  border-style: solid;
+  filter: drop-shadow(0 0 8px #ff233e77);
+}
+.hud-reticle-top {
+  left: 35%;
+  top: 23%;
+  border-width: 1px 0 0 1px;
+}
+.hud-reticle-bottom {
+  right: 14%;
+  bottom: 25%;
+  border-width: 0 1px 1px 0;
+}
+.hud-scan {
+  position: absolute;
+  left: 25%;
+  right: 4%;
+  top: 22%;
+  height: 40%;
+  overflow: hidden;
+  -webkit-mask-image: radial-gradient(ellipse, #000, transparent 70%);
+  mask-image: radial-gradient(ellipse, #000, transparent 70%);
+}
+.hud-scan::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34px;
+  background: linear-gradient(transparent, #ff31532b);
+  border-bottom: 1px solid #ff8ba25c;
+  animation: artwork-scan 14s ease-in-out infinite;
+}
+@keyframes artwork-scan {
+  0%,
+  100% {
+    transform: translateY(-40px);
+    opacity: 0;
+  }
+  15%,
+  75% {
+    opacity: 0.5;
+  }
+  85% {
+    transform: translateY(260px);
+    opacity: 0;
+  }
+}
+@media (max-width: 1150px) {
+  .landing-backdrop {
+    background-position: 56% top;
+  }
+  .hero-hud .floating-intel {
+    left: 38%;
+  }
+}
+@media (max-width: 900px) {
+  .landing-backdrop {
+    background-position: 48% top;
+    background-image:
+      linear-gradient(90deg, #07070980, transparent 65%),
+      url('/assets/atlas-intelligence-background.png');
+  }
+  .hero-hud .floating-intel {
+    left: 33%;
+  }
+}
+@media (max-width: 767px) {
+  .landing-backdrop {
+    top: 480px;
+    height: 560px;
+    background-size: auto 560px;
+    background-position: 77% top;
+    -webkit-mask-image: linear-gradient(transparent, #000 27%, #000 67%, transparent);
+    mask-image: linear-gradient(transparent, #000 27%, #000 67%, transparent);
+  }
+  .hero-hud {
+    width: 100%;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    height: 320px;
+  }
+  .hero-hud .floating-intel {
+    left: auto;
+    right: 24px;
+    top: 35%;
+  }
+  .hero-hud .globe-caption {
+    display: none;
+  }
+  .hud-reticle-top {
+    left: 30%;
+    top: 22%;
+  }
+  .hud-reticle-bottom {
+    right: 10%;
+    bottom: 12%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-scan::before {
+    animation: none;
+    opacity: 0;
+  }
+}

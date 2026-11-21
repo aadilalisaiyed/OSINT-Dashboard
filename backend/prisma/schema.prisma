@@ -1,0 +1,181 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TargetType {
+  domain
+  email
+  username
+}
+
+enum RunStatus {
+  queued
+  running
+  completed
+  partial
+  failed
+  interrupted
+}
+
+model Investigation {
+  id            String          @id @default(uuid()) @db.Uuid
+  target        String
+  targetType    TargetType
+  status        RunStatus       @default(queued)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  scans         ScanRun[]
+  entities      Entity[]
+  observations  Observation[]
+  relationships Relationship[]
+  findings      Finding[]
+  events        TimelineEvent[]
+
+  @@index([createdAt])
+}
+
+model ScanRun {
+  id              String            @id @default(uuid()) @db.Uuid
+  investigationId String            @db.Uuid
+  investigation   Investigation     @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  status          RunStatus         @default(queued)
+  startedAt       DateTime          @default(now())
+  completedAt     DateTime?
+  errorMessage    String?
+  sources         SourceExecution[]
+  observations    Observation[]
+  events          TimelineEvent[]
+
+  @@index([investigationId, startedAt])
+}
+
+model SourceExecution {
+  id           String        @id @default(uuid()) @db.Uuid
+  scanRunId    String        @db.Uuid
+  scanRun      ScanRun       @relation(fields: [scanRunId], references: [id], onDelete: Cascade)
+  sourceName   String
+  status       RunStatus     @default(queued)
+  startedAt    DateTime      @default(now())
+  completedAt  DateTime?
+  errorMessage String?
+  observations Observation[]
+
+  @@index([scanRunId])
+}
+
+model Entity {
+  id              String         @id @default(uuid()) @db.Uuid
+  investigationId String         @db.Uuid
+  investigation   Investigation  @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  type            String
+  value           String
+  normalizedValue String
+  firstSeen       DateTime       @default(now())
+  lastSeen        DateTime       @default(now())
+  observations    Observation[]
+  outgoing        Relationship[] @relation("outgoing")
+  incoming        Relationship[] @relation("incoming")
+  findings        Finding[]
+
+  @@unique([investigationId, type, normalizedValue])
+}
+
+model Observation {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  investigationId      String                 @db.Uuid
+  investigation        Investigation          @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  scanRunId            String                 @db.Uuid
+  scanRun              ScanRun                @relation(fields: [scanRunId], references: [id], onDelete: Cascade)
+  sourceExecutionId    String                 @db.Uuid
+  sourceExecution      SourceExecution        @relation(fields: [sourceExecutionId], references: [id], onDelete: Cascade)
+  entityId             String                 @db.Uuid
+  entity               Entity                 @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  type                 String
+  value                String
+  source               String
+  sourceUrl            String?
+  verificationStatus   String
+  collectedAt          DateTime               @default(now())
+  observedAt           DateTime?
+  metadata             Json
+  fingerprint          String
+  relationshipEvidence RelationshipEvidence[]
+  findingEvidence      FindingEvidence[]
+
+  @@unique([scanRunId, fingerprint])
+  @@index([investigationId, collectedAt])
+}
+
+model Relationship {
+  id               String                 @id @default(uuid()) @db.Uuid
+  investigationId  String                 @db.Uuid
+  investigation    Investigation          @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  sourceEntityId   String                 @db.Uuid
+  sourceEntity     Entity                 @relation("outgoing", fields: [sourceEntityId], references: [id], onDelete: Cascade)
+  targetEntityId   String                 @db.Uuid
+  targetEntity     Entity                 @relation("incoming", fields: [targetEntityId], references: [id], onDelete: Cascade)
+  relationshipType String
+  confidence       String
+  createdAt        DateTime               @default(now())
+  evidence         RelationshipEvidence[]
+
+  @@unique([investigationId, sourceEntityId, targetEntityId, relationshipType])
+}
+
+model RelationshipEvidence {
+  relationshipId String       @db.Uuid
+  relationship   Relationship @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
+  observationId  String       @db.Uuid
+  observation    Observation  @relation(fields: [observationId], references: [id], onDelete: Cascade)
+
+  @@id([relationshipId, observationId])
+}
+
+model Finding {
+  id              String            @id @default(uuid()) @db.Uuid
+  investigationId String            @db.Uuid
+  investigation   Investigation     @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  entityId        String            @db.Uuid
+  entity          Entity            @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  category        String
+  title           String
+  description     String
+  severity        String            @default("Informational")
+  confidence      String
+  status          String            @default("observed")
+  createdAt       DateTime          @default(now())
+  evidence        FindingEvidence[]
+
+  @@unique([investigationId, entityId, category])
+}
+
+model FindingEvidence {
+  findingId     String      @db.Uuid
+  finding       Finding     @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  observationId String      @db.Uuid
+  observation   Observation @relation(fields: [observationId], references: [id], onDelete: Cascade)
+
+  @@id([findingId, observationId])
+}
+
+model TimelineEvent {
+  id              String        @id @default(uuid()) @db.Uuid
+  investigationId String        @db.Uuid
+  investigation   Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  scanRunId       String?       @db.Uuid
+  scanRun         ScanRun?      @relation(fields: [scanRunId], references: [id], onDelete: Cascade)
+  type            String
+  title           String
+  description     String
+  source          String?
+  observationId   String?
+  eventTime       DateTime      @default(now())
+  createdAt       DateTime      @default(now())
+
+  @@index([investigationId, eventTime])
+}
