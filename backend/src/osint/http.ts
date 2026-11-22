@@ -33,10 +33,41 @@ export function isPublicAddress(address: string): boolean {
   const family = isIP(address);
   return family !== 0 && !blocked.check(address, family === 4 ? 'ipv4' : 'ipv6');
 }
-export async function providerJson(url: URL, signal: AbortSignal): Promise<unknown> {
+export class ProviderError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+interface RequestOptions {
+  // Only RDAP uses a base URL obtained from IANA's HTTPS bootstrap registry.
+  rdapBase?: URL;
+  headers?: Record<string, string>;
+  body?: string;
+  timeoutMs?: number;
+}
+export async function providerJson(
+  url: URL,
+  signal: AbortSignal,
+  options: RequestOptions = {},
+): Promise<unknown> {
+  const rdapAllowed =
+    options.rdapBase?.protocol === 'https:' &&
+    url.origin === options.rdapBase.origin &&
+    url.pathname.startsWith(options.rdapBase.pathname + 'domain/');
   if (
     url.protocol !== 'https:' ||
-    !['crt.sh', 'api.github.com'].includes(url.hostname) ||
+    (![
+      'crt.sh',
+      'api.github.com',
+      'gitlab.com',
+      'data.iana.org',
+      'urlhaus-api.abuse.ch',
+      'api.certspotter.com',
+    ].includes(url.hostname) &&
+      !rdapAllowed) ||
     url.port ||
     url.username ||
     url.password
@@ -57,19 +88,28 @@ export async function providerJson(url: URL, signal: AbortSignal): Promise<unkno
         signal,
         agent: false,
         family: destination.family,
+        method: options.body ? 'POST' : 'GET',
         lookup: (_hostname, _options, callback) =>
           callback(null, destination.address, destination.family),
         headers: {
           Accept: 'application/json',
           'Accept-Encoding': 'identity',
           'User-Agent': env.OSINT_USER_AGENT,
+          ...options.headers,
+          ...(options.body
+            ? {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'Content-Length': String(Buffer.byteLength(options.body)),
+              }
+            : {}),
         },
       },
       (response) => {
         if (response.statusCode !== 200) {
           response.destroy();
           reject(
-            new Error(
+            new ProviderError(
+              response.statusCode ?? 502,
               `Provider returned HTTP ${response.statusCode}; no redirects are followed.`,
             ),
           );
@@ -95,7 +135,9 @@ export async function providerJson(url: URL, signal: AbortSignal): Promise<unkno
         });
       },
     );
-    req.setTimeout(12000, () => req.destroy(new Error('Provider request timed out.')));
+    req.setTimeout(Math.min(options.timeoutMs ?? 12000, 25000), () =>
+      req.destroy(new Error('Provider request timed out.')),
+    );
     req.on('error', (error) =>
       reject(
         new Error(
@@ -105,6 +147,6 @@ export async function providerJson(url: URL, signal: AbortSignal): Promise<unkno
         ),
       ),
     );
-    req.end();
+    req.end(options.body);
   });
 }

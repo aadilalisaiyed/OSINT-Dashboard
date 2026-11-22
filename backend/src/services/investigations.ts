@@ -4,7 +4,14 @@ import { ApiError } from '../validation.js';
 import type { Target } from '../validation.js';
 import { sourcesFor } from '../osint/sources.js';
 import type { SourceAdapter, CollectedObservation } from '../osint/types.js';
-import { classify, deduplicate, fingerprint, relationshipFor } from '../osint/processing.js';
+import {
+  classify,
+  deduplicate,
+  fingerprint,
+  relationshipFor,
+  compareObservation,
+  type ComparableObservation,
+} from '../osint/processing.js';
 
 export const detailInclude = {
   entities: true,
@@ -47,7 +54,27 @@ export async function requireInvestigation(id: string) {
 }
 export async function getInvestigation(id: string) {
   await requireInvestigation(id);
-  return prisma.investigation.findUniqueOrThrow({ where: { id }, include: detailInclude });
+  const detail = await prisma.investigation.findUniqueOrThrow({
+    where: { id },
+    include: detailInclude,
+  });
+  const latest = detail.scans[0];
+  const recent = detail.observations.filter((item) => item.scanRunId === latest?.id);
+  return {
+    ...detail,
+    comparison: {
+      scanId: latest?.id,
+      newEntities: new Set(
+        recent.filter((item) => item.isNewEntity).map((item) => item.entityId),
+      ).size,
+      newObservations: recent.filter((item) => item.changeStatus === 'new').length,
+      changedObservations: recent.filter((item) => item.changeStatus === 'changed').length,
+      unchangedObservations: recent.filter((item) => item.changeStatus === 'unchanged').length,
+      comparedSources: latest?.sources.filter((source) => source.baselineScanId).length ?? 0,
+      notice:
+        'Comparison uses the latest prior finished scan with a complete result for each module. Unavailable or partial sources do not imply disappearance.',
+    },
+  };
 }
 
 export async function createInvestigation(
@@ -128,9 +155,22 @@ async function saveObservations(
   sourceExecutionId: string,
   target: Target,
   raw: CollectedObservation[],
+  baseline?: ComparableObservation[],
+  comparisonAllowed = true,
 ) {
   const items = deduplicate(raw);
+  const summary: Record<string, number> = {
+    new: 0,
+    changed: 0,
+    unchanged: 0,
+    baseline: 0,
+    not_compared: 0,
+    newEntities: 0,
+  };
   for (const item of items) {
+    const comparison = comparisonAllowed
+      ? compareObservation(item, baseline)
+      : { changeStatus: 'not_compared', previousObservationId: undefined };
     await prisma.$transaction(async (tx) => {
       const now = new Date(item.collectedAt);
       const rootType = target.targetType === 'email' ? 'email_domain' : target.targetType;
@@ -150,6 +190,15 @@ async function saveObservations(
           type: rootType,
           value: rootValue,
           normalizedValue: rootValue,
+        },
+      });
+      const existingEntity = await tx.entity.findUnique({
+        where: {
+          investigationId_type_normalizedValue: {
+            investigationId,
+            type: item.entityType,
+            normalizedValue: item.entityValue,
+          },
         },
       });
       const entity = await tx.entity.upsert({
@@ -185,8 +234,12 @@ async function saveObservations(
           observedAt: item.observedAt ? new Date(item.observedAt) : undefined,
           metadata: item.metadata,
           fingerprint: fingerprint(item),
+          ...comparison,
+          isNewEntity: !existingEntity,
         },
       });
+      summary[comparison.changeStatus]++;
+      if (!existingEntity) summary.newEntities++;
       const relation = relationshipFor(item);
       let sourceEntityId = relation === 'subdomain_of' ? entity.id : root.id;
       let targetEntityId = relation === 'subdomain_of' ? root.id : entity.id;
@@ -301,6 +354,7 @@ async function saveObservations(
         });
     });
   }
+  return summary;
 }
 
 async function executeScan(
@@ -331,40 +385,91 @@ async function executeScan(
         });
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout> | undefined;
+        const deadline = Math.min(adapter.timeoutMs ?? 15000, 35000);
         try {
           const timeout = new Promise<never>((_, reject) => {
             timer = setTimeout(() => {
               controller.abort();
-              reject(new Error('Source timed out after 15 seconds.'));
-            }, 15000);
+              reject(new Error(`Source timed out after ${deadline / 1000} seconds.`));
+            }, deadline);
           });
           const result = await Promise.race([
             adapter.collect(target, controller.signal),
             timeout,
           ]);
-          await saveObservations(id, scanId, execution.id, target, result.observations);
+          const outcome =
+            result.outcome ?? (result.observations.length ? 'completed' : 'empty');
+          const baseline = await prisma.sourceExecution.findFirst({
+            where: {
+              sourceName: adapter.name,
+              status: 'completed',
+              scanRunId: { not: scanId },
+              scanRun: { investigationId: id, status: { in: ['completed', 'partial'] } },
+              OR: [{ outcome: null }, { outcome: { in: ['completed', 'empty'] } }],
+            },
+            orderBy: { completedAt: 'desc' },
+            include: {
+              observations: {
+                include: { entity: { select: { type: true, normalizedValue: true } } },
+              },
+            },
+          });
+          const comparable = !result.warning && ['completed', 'empty'].includes(outcome);
+          const changeSummary = await saveObservations(
+            id,
+            scanId,
+            execution.id,
+            target,
+            result.observations,
+            baseline?.observations,
+            comparable,
+          );
           await prisma.sourceExecution.update({
             where: { id: execution.id },
             data: {
-              status: result.warning ? 'partial' : 'completed',
+              status:
+                outcome === 'unavailable'
+                  ? 'failed'
+                  : result.warning
+                    ? 'partial'
+                    : 'completed',
               completedAt: new Date(),
-              errorMessage: result.warning,
+              errorMessage: result.message ?? result.warning,
+              outcome,
+              baselineScanId: comparable ? baseline?.scanRunId : undefined,
+              changeSummary,
             },
           });
           await event(
             id,
             scanId,
             'source',
-            `${adapter.name} completed`,
-            result.warning ?? `${result.observations.length} source observations returned.`,
+            `${adapter.name} ${outcome}`,
+            result.message ??
+              result.warning ??
+              `${result.observations.length} source observations returned.`,
             adapter.name,
           );
+          if (comparable && baseline)
+            await event(
+              id,
+              scanId,
+              'changes',
+              `${adapter.name} compared`,
+              `${changeSummary.new} new, ${changeSummary.changed} changed, ${changeSummary.unchanged} unchanged observations compared with scan ${baseline.scanRunId}. No disappearance is inferred.`,
+              adapter.name,
+            );
         } catch (error) {
           const message =
             error instanceof Error ? error.message.slice(0, 300) : 'Source unavailable.';
           await prisma.sourceExecution.update({
             where: { id: execution.id },
-            data: { status: 'failed', completedAt: new Date(), errorMessage: message },
+            data: {
+              status: 'failed',
+              outcome: /malformed|did not match/i.test(message) ? 'failed' : 'unavailable',
+              completedAt: new Date(),
+              errorMessage: message,
+            },
           });
           await event(
             id,
@@ -385,12 +490,16 @@ async function executeScan(
       throw new Error('Failed to persist source execution.');
     const finished = await prisma.sourceExecution.findMany({ where: { scanRunId: scanId } });
     const succeeded = finished.filter(
-      (source) => source.status === 'completed' || source.status === 'partial',
+      (source) =>
+        (source.status === 'completed' || source.status === 'partial') &&
+        !['disabled', 'unavailable'].includes(source.outcome ?? ''),
     ).length;
     const status =
       succeeded === 0
         ? 'failed'
-        : finished.every((source) => source.status === 'completed')
+        : finished.every(
+              (source) => source.status === 'completed' || source.outcome === 'disabled',
+            )
           ? 'completed'
           : 'partial';
     await prisma.$transaction([

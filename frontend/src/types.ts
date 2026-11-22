@@ -26,6 +26,9 @@ export interface Observation {
   observedAt?: string;
   verificationStatus: string;
   metadata: Record<string, unknown>;
+  changeStatus?: string;
+  previousObservationId?: string;
+  isNewEntity?: boolean;
 }
 export interface EvidenceLink {
   observationId: string;
@@ -63,6 +66,10 @@ export interface SourceExecution {
   sourceName: string;
   status: string;
   errorMessage?: string;
+  outcome?: string;
+  baselineScanId?: string;
+  completedAt?: string;
+  changeSummary?: Record<string, number>;
 }
 export interface Scan {
   id: string;
@@ -79,6 +86,14 @@ export interface InvestigationDetail extends Investigation {
   findings: Finding[];
   events: TimelineEvent[];
   scans: Scan[];
+  comparison?: {
+    newEntities: number;
+    newObservations: number;
+    changedObservations: number;
+    unchangedObservations: number;
+    comparedSources: number;
+    notice: string;
+  };
 }
 export interface Summary {
   investigations: number;
@@ -86,4 +101,18 @@ export interface Summary {
   observations: number;
   findings: number;
   recent: Investigation[];
+  sourceStatuses?: {
+    sourceName: string;
+    status: string;
+    outcome?: string;
+    _count: { _all: number };
+  }[];
+}
+export interface ModuleCapability {
+  id: string;
+  name: string;
+  targets: string[];
+  implemented: boolean;
+  enabled: boolean;
+  description: string;
 }

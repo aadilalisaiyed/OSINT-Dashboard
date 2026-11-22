@@ -51,14 +51,11 @@ export function validateTarget(input: unknown): Target {
     const [local, domain] = data.target.split('@');
     data.target = local + '@' + normalizeDomain(domain);
   }
-  if (
-    data.targetType === 'username' &&
-    !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/.test(data.target)
-  )
+  if (data.targetType === 'username' && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(data.target))
     throw new ApiError(
       400,
       'INVALID_TARGET',
-      'Use a GitHub-compatible username: 1–39 letters, digits, or internal hyphens.',
+      'Use 1–64 letters, digits, underscores, dots, or hyphens; start with a letter or digit.',
     );
   return data;
 }

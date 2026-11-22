@@ -15,8 +15,11 @@ export interface CollectedObservation {
 export interface SourceResult {
   observations: CollectedObservation[];
   warning?: string;
+  outcome?: 'completed' | 'empty' | 'disabled' | 'unavailable';
+  message?: string;
 }
 export interface SourceAdapter {
   name: string;
+  timeoutMs?: number;
   collect: (target: Target, signal: AbortSignal) => Promise<SourceResult>;
 }

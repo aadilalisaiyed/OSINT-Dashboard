@@ -4,7 +4,13 @@ import { env } from '../config.js';
 import { normalizeDomain } from '../validation.js';
 import type { Target } from '../validation.js';
 import type { SourceAdapter, SourceResult, CollectedObservation } from './types.js';
-import { providerJson } from './http.js';
+import { providerJson, ProviderError } from './http.js';
+import { text, object } from './records.js';
+import { rdapSource } from './rdap.js';
+import { gitlabSource } from './gitlab.js';
+import { emailSecuritySource } from './emailSecurity.js';
+import { threatSource } from './threat.js';
+import { certificateFallback } from './certificateFallback.js';
 
 export function dnsSource(recordType: string): SourceAdapter {
   return {
@@ -69,11 +75,26 @@ export function dnsSource(recordType: string): SourceAdapter {
 
 export const certificateSource: SourceAdapter = {
   name: 'Certificate Transparency',
+  timeoutMs: 35000,
   async collect(target, signal) {
     const url = new URL('https://crt.sh/');
-    url.searchParams.set('q', `%.${target.target}`);
+    url.searchParams.set('q', target.target);
     url.searchParams.set('output', 'json');
-    return parseCertificateRecords(await providerJson(url, signal), target.target);
+    try {
+      return parseCertificateRecords(
+        await providerJson(url, signal, { timeoutMs: 25000 }),
+        target.target,
+      );
+    } catch (error) {
+      signal.throwIfAborted();
+      try {
+        return await certificateFallback(target.target, signal);
+      } catch (fallbackError) {
+        throw new Error(
+          `Certificate providers unavailable. Primary: ${error instanceof Error ? error.message : 'request failed'}. Fallback: ${fallbackError instanceof Error ? fallbackError.message : 'request failed'}.`,
+        );
+      }
+    }
   },
 };
 export function parseCertificateRecords(result: unknown, domain: string): SourceResult {
@@ -132,7 +153,7 @@ export function parseCertificateRecords(result: unknown, domain: string): Source
         });
       if (observations.length >= 500)
         return {
-          observations,
+          observations: observations.slice(0, 500),
           warning: 'Certificate observations capped at 500; results are partial.',
         };
     }
@@ -149,21 +170,54 @@ export const githubSource: SourceAdapter = {
   name: 'GitHub Public API',
   async collect(target, signal): Promise<SourceResult> {
     if (env.ENABLE_GITHUB !== 'true')
-      throw new Error(
-        'GitHub integration disabled. Set ENABLE_GITHUB=true to enable this permitted public API.',
+      return {
+        observations: [],
+        outcome: 'disabled',
+        message: 'GitHub is disabled in configuration.',
+      };
+    if (!/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(target.target))
+      return {
+        observations: [],
+        outcome: 'unavailable',
+        message:
+          'This identifier is outside GitHub username syntax; other profile sources may support it.',
+      };
+    let data: unknown;
+    try {
+      data = await providerJson(
+        new URL('https://api.github.com/users/' + encodeURIComponent(target.target)),
+        signal,
       );
-    const data = await providerJson(
-      new URL('https://api.github.com/users/' + encodeURIComponent(target.target)),
-      signal,
-    );
+    } catch (error) {
+      if (error instanceof ProviderError && error.status === 404)
+        return {
+          observations: [],
+          outcome: 'empty',
+          message:
+            'GitHub returned no visible public profile. This does not establish account or identity absence.',
+        };
+      throw error;
+    }
     if (
       !data ||
       typeof data !== 'object' ||
       !('login' in data) ||
-      typeof data.login !== 'string'
+      typeof data.login !== 'string' ||
+      data.login.toLowerCase() !== target.target.toLowerCase()
     )
       throw new Error('Malformed GitHub response.');
     const url = 'https://github.com/' + encodeURIComponent(data.login);
+    const row = object(data);
+    const metadata: CollectedObservation['metadata'] = {
+      platform: 'GitHub',
+      username: data.login,
+      displayName: text(row.name, 200),
+      biography: text(row.bio),
+      matchStatus: 'Possible Match',
+      identityVerified: false,
+    };
+    if (typeof row.public_repos === 'number') metadata.publicRepositories = row.public_repos;
+    if (typeof row.followers === 'number') metadata.publicFollowers = row.followers;
     return {
       observations: [
         {
@@ -176,18 +230,37 @@ export const githubSource: SourceAdapter = {
           sourceUrl: url,
           verificationStatus: 'unverified',
           collectedAt: new Date().toISOString(),
-          metadata: {
-            platform: 'GitHub',
-            matchStatus: 'Possible Match',
-            identityVerified: false,
-          },
+          metadata,
         },
       ],
     };
   },
 };
 export function sourcesFor(target: Target): SourceAdapter[] {
-  if (target.targetType === 'username') return [githubSource];
-  const dns = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CNAME', 'SOA'].map(dnsSource);
-  return target.targetType === 'domain' ? [...dns, certificateSource] : dns;
+  if (target.targetType === 'username') return [githubSource, gitlabSource];
+  return target.targetType === 'domain'
+    ? [dnsIntelligenceSource, certificateSource, rdapSource, emailSecuritySource, threatSource]
+    : [dnsIntelligenceSource, emailSecuritySource, threatSource];
 }
+export const dnsIntelligenceSource: SourceAdapter = {
+  name: 'DNS Intelligence',
+  timeoutMs: 35000,
+  async collect(target, signal) {
+    const observations: CollectedObservation[] = [];
+    const warnings: string[] = [];
+    let success = 0;
+    for (const type of ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CNAME', 'SOA']) {
+      signal.throwIfAborted();
+      try {
+        const result = await dnsSource(type).collect(target, signal);
+        observations.push(...result.observations);
+        success++;
+        if (result.warning) warnings.push(type + ': ' + result.warning);
+      } catch {
+        warnings.push(type + ' query unavailable.');
+      }
+    }
+    if (!success) throw new Error('All DNS record queries were unavailable.');
+    return { observations, warning: warnings.length ? warnings.join(' ') : undefined };
+  },
+};

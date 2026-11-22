@@ -1,0 +1,4 @@
+# Optional test-only host access. Normal docker-compose.yml publishes only the frontend.
+services:
+  postgres:
+    ports: ["127.0.0.1:55433:5432"]

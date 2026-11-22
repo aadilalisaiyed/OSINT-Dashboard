@@ -113,6 +113,27 @@ export function Dashboard() {
           >
             {data.recent.length ? <InvestigationTable items={data.recent} /> : <Empty />}
           </Panel>
+          {Boolean(data.sourceStatuses?.length) && (
+            <Panel title="Recorded source outcomes">
+              <div className="sources-grid">
+                {data.sourceStatuses?.map((source, index) => (
+                  <div className="source-result" key={index}>
+                    <div>
+                      <strong>{source.sourceName}</strong>
+                      <Status
+                        value={
+                          source.status === 'partial'
+                            ? 'partial'
+                            : (source.outcome ?? source.status)
+                        }
+                      />
+                    </div>
+                    <p>{source._count._all} recorded executions</p>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          )}
           <div className="dashboard-bottom">
             <Panel title="A clear chain of evidence">
               <div className="info-block">

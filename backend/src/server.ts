@@ -4,8 +4,9 @@ import { createApp } from './app.js';
 import { reconcileInterrupted } from './services/investigations.js';
 await prisma.$connect();
 await reconcileInterrupted();
-const server = createApp().listen(env.PORT, '127.0.0.1', () =>
-  console.log(`AtlasOSINT API: http://127.0.0.1:${env.PORT}`),
+const host = env.CONTAINER_MODE === 'true' ? '0.0.0.0' : '127.0.0.1';
+const server = createApp().listen(env.PORT, host, () =>
+  console.log(`AtlasOSINT API listening on ${host}:${env.PORT}`),
 );
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.on(signal, () => {

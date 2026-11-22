@@ -23,7 +23,9 @@ test('complete fixture-only investigation workflow and responsive layout', async
   await page.getByRole('button', { name: 'Start investigation' }).click();
   await expect(page).toHaveURL(/\/investigations\/[\w-]+$/);
   await expect(page.getByText('Source query completed.')).toBeVisible();
-  await expect(page.getByText('Fixture DNS — test data only').first()).toBeVisible();
+  await expect(
+    page.getByText('Fixture DNS — test data only', { exact: true }).first(),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Graph', exact: true }).click();
   await expect(
     page.getByRole('img', { name: 'Interactive evidence-backed relationship graph' }),

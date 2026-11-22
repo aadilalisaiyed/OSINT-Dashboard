@@ -11,6 +11,7 @@ import {
   LoaderCircle,
 } from 'lucide-react';
 import { api } from '../api';
+import type { ModuleCapability } from '../types';
 type TargetType = 'domain' | 'email' | 'username';
 const modules = {
   domain: {
@@ -18,7 +19,7 @@ const modules = {
     placeholder: 'example.com',
     icon: Globe2,
     description:
-      'Discover public DNS records, certificate references, and passively observed subdomains.',
+      'Discover DNS, certificates, passive hostnames, registration information, and mail-domain security configuration.',
     sources: [
       'DNS: A, AAAA, MX, NS, TXT, CNAME, SOA',
       'Certificate transparency: crt.sh public JSON',
@@ -29,7 +30,8 @@ const modules = {
     label: 'Email',
     placeholder: 'name@example.com',
     icon: AtSign,
-    description: 'Understand the public mail infrastructure behind an email domain.',
+    description:
+      'Understand the public mail infrastructure and SPF/DMARC configuration behind an email domain.',
     sources: ['Domain extraction and syntax validation', 'Public DNS and MX records'],
     note: 'Domain-level intelligence only. No mailbox verification, account discovery, or exposure checks.',
   },
@@ -38,7 +40,7 @@ const modules = {
     placeholder: 'sample-user',
     icon: UserRound,
     description:
-      'Look for a possible public profile through the configured GitHub public API.',
+      'Look for exact public username matches through the configured GitHub and GitLab APIs.',
     sources: ['GitHub public profile API (opt-in)'],
     note: 'Matches remain unverified. A matching username does not establish ownership or identity.',
   },
@@ -50,10 +52,14 @@ export function NewInvestigation() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [github, setGithub] = useState<boolean>();
+  const [capabilities, setCapabilities] = useState<ModuleCapability[]>([]);
   const navigate = useNavigate();
   useEffect(() => {
-    api<{ username: { enabled: boolean } }>('/capabilities')
-      .then((data) => setGithub(data.username.enabled))
+    api<{ username: { enabled: boolean }; modules?: ModuleCapability[] }>('/capabilities')
+      .then((data) => {
+        setGithub(data.username.enabled);
+        setCapabilities(data.modules ?? []);
+      })
       .catch(() => setGithub(undefined));
   }, []);
   const module = modules[type];
@@ -79,12 +85,9 @@ export function NewInvestigation() {
       setError('Enter a valid email address.');
       return;
     }
-    if (
-      type === 'username' &&
-      !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/.test(target)
-    ) {
+    if (type === 'username' && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(target)) {
       setError(
-        'Enter a GitHub-compatible username (1–39 letters, digits, or internal hyphens).',
+        'Use 1–64 letters, digits, underscores, dots, or hyphens, starting with a letter or digit.',
       );
       return;
     }
@@ -181,18 +184,37 @@ export function NewInvestigation() {
               <Radio size={15} /> AVAILABLE COLLECTION
             </div>
             <h3>Know your sources.</h3>
-            {module.sources.map((source) => (
-              <div className="source-item" key={source}>
-                <Check size={16} />
-                <span>{source}</span>
-              </div>
-            ))}
+            {capabilities.length
+              ? capabilities
+                  .filter((item) => item.targets.includes(type))
+                  .map((item) => (
+                    <div className="source-item" key={item.id}>
+                      <Check size={16} />
+                      <div>
+                        <strong>
+                          {item.name} ·{' '}
+                          {item.enabled
+                            ? 'Enabled'
+                            : item.implemented
+                              ? 'Not enabled'
+                              : 'Unavailable'}
+                        </strong>
+                        <p className="input-help">{item.description}</p>
+                      </div>
+                    </div>
+                  ))
+              : module.sources.map((source) => (
+                  <div className="source-item" key={source}>
+                    <Check size={16} />
+                    <span>{source}</span>
+                  </div>
+                ))}
             {type === 'username' && (
               <div className="source-notice">
                 {github === true
-                  ? 'GitHub API is enabled. A profile match remains unverified.'
+                  ? 'Public profile collection is enabled. A matching username remains an unverified identity association.'
                   : github === false
-                    ? 'GitHub is currently disabled. Enable ENABLE_GITHUB in the backend configuration to use this module.'
+                    ? 'Profile collection is disabled. Enable GitHub or GitLab in the backend configuration.'
                     : 'Source availability could not be verified. Check your API connection.'}
               </div>
             )}

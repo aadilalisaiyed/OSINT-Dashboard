@@ -63,6 +63,9 @@ model SourceExecution {
   startedAt    DateTime      @default(now())
   completedAt  DateTime?
   errorMessage String?
+  outcome      String?
+  baselineScanId String? @db.Uuid
+  changeSummary Json?
   observations Observation[]
 
   @@index([scanRunId])
@@ -104,6 +107,9 @@ model Observation {
   observedAt           DateTime?
   metadata             Json
   fingerprint          String
+  changeStatus         String @default("baseline")
+  previousObservationId String? @db.Uuid
+  isNewEntity          Boolean @default(false)
   relationshipEvidence RelationshipEvidence[]
   findingEvidence      FindingEvidence[]
 

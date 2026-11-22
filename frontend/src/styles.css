@@ -1,4 +1,43 @@
 @import 'tailwindcss';
+.scan-history {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+.scan-history details {
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  background: rgba(12, 12, 18, 0.7);
+  font-size: 12px;
+}
+.scan-history summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+.scan-history details p {
+  padding: 5px 0;
+  font-size: 12px;
+}
+.status-empty,
+.status-disabled,
+.status-baseline,
+.status-not_compared {
+  color: #b6b6be;
+  background: #28232e66;
+}
+.status-new {
+  color: #8dd3aa;
+  border-color: #2b5c4288;
+}
+.status-changed {
+  color: #e8be80;
+  border-color: #63432388;
+}
+.status-unavailable {
+  color: #f3899e;
+  border-color: #71304488;
+}
 :root {
   font-family: 'Inter Variable', Inter, Arial, sans-serif;
   color: #f3f3f5;

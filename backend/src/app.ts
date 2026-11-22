@@ -5,6 +5,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { fileURLToPath } from 'node:url';
 import { env } from './config.js';
+import { capabilities } from './osint/capabilities.js';
 import { prisma } from './db.js';
 import { ApiError, idSchema, paginationSchema, validateTarget } from './validation.js';
 import {
@@ -62,27 +63,7 @@ export function createApp(provider?: SourceProvider) {
       res.json({ status: 'ok', database: 'connected' });
     }),
   );
-  app.get('/api/capabilities', (_req, res) =>
-    res.json({
-      domain: [
-        'DNS A',
-        'DNS AAAA',
-        'DNS MX',
-        'DNS NS',
-        'DNS TXT',
-        'DNS CNAME',
-        'DNS SOA',
-        'Certificate Transparency',
-      ],
-      email: ['Domain DNS only; mailbox existence is not checked.'],
-      username: {
-        enabled: env.ENABLE_GITHUB === 'true',
-        source: 'GitHub Public API',
-        limitation: 'Username matches do not establish identity.',
-      },
-      access: 'Single-user local deployment; no authentication.',
-    }),
-  );
+  app.get('/api/capabilities', (_req, res) => res.json(capabilities()));
   app.get(
     '/api/dashboard/summary',
     wrap(async (_req, res) => {
@@ -97,7 +78,11 @@ export function createApp(provider?: SourceProvider) {
           include: { _count: { select: { entities: true, findings: true } } },
         }),
       ]);
-      res.json({ investigations, entities, observations, findings, recent });
+      const sourceStatuses = await prisma.sourceExecution.groupBy({
+        by: ['sourceName', 'status', 'outcome'],
+        _count: { _all: true },
+      });
+      res.json({ investigations, entities, observations, findings, recent, sourceStatuses });
     }),
   );
   app.get(
@@ -289,7 +274,7 @@ export function createApp(provider?: SourceProvider) {
       res.status(204).end();
     }),
   );
-  if (env.NODE_ENV === 'production') {
+  if (env.NODE_ENV === 'production' && env.CONTAINER_MODE !== 'true') {
     const frontendDirectory = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
     app.use(express.static(frontendDirectory));
     app.get('*', (req, res, next) => {
@@ -306,16 +291,14 @@ export function createApp(provider?: SourceProvider) {
       _next: express.NextFunction,
     ) => {
       if (error instanceof z.ZodError) {
-        res
-          .status(400)
-          .json({
-            error: {
-              code: 'VALIDATION_ERROR',
-              message: error.issues
-                .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
-                .join('; '),
-            },
-          });
+        res.status(400).json({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: error.issues
+              .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+              .join('; '),
+          },
+        });
         return;
       }
       if (error instanceof ApiError) {
@@ -325,24 +308,22 @@ export function createApp(provider?: SourceProvider) {
       const status =
         typeof error === 'object' && error && 'status' in error ? Number(error.status) : 500;
       console.error('API error', error instanceof Error ? error.name : 'Unknown');
-      res
-        .status(status === 413 ? 413 : status === 400 ? 400 : 503)
-        .json({
-          error: {
-            code:
-              status === 413
-                ? 'BODY_TOO_LARGE'
-                : status === 400
-                  ? 'INVALID_JSON'
-                  : 'SERVICE_UNAVAILABLE',
-            message:
-              status === 413
-                ? 'Request body too large.'
-                : status === 400
-                  ? 'Invalid JSON request.'
-                  : 'The service or database is unavailable. Check the backend configuration.',
-          },
-        });
+      res.status(status === 413 ? 413 : status === 400 ? 400 : 503).json({
+        error: {
+          code:
+            status === 413
+              ? 'BODY_TOO_LARGE'
+              : status === 400
+                ? 'INVALID_JSON'
+                : 'SERVICE_UNAVAILABLE',
+          message:
+            status === 413
+              ? 'Request body too large.'
+              : status === 400
+                ? 'Invalid JSON request.'
+                : 'The service or database is unavailable. Check the backend configuration.',
+        },
+      });
     },
   );
   return app;

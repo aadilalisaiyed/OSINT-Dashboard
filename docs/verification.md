@@ -1,88 +1,96 @@
-# Implementation and verification record
+# AtlasOSINT V2 — delivery verification
 
-## User artwork and hover-interaction update
+Verified on 22 November 2026 on Windows using Docker Desktop Linux containers, Node 22.20 and headless Microsoft Edge. Results describe checks actually performed; providers can change availability. Historical V1 verification is retained in docs/verification-v1.md.
 
-The supplied 1672 × 941 PNG is now served unchanged from `frontend/public/assets/atlas-intelligence-background.png` behind the landing hero. The generated SVG globe was removed to avoid duplicate globes. A glass intelligence card, reticles, and a slow scan remain above the supplied artwork. Mobile cropping places the artwork below the main copy so the text stays readable.
+## Changes and preservation
 
-Added a soft cursor aura, pointer-position spotlights within glass cards, red hover lighting on controls, and a masked conic-gradient highlight that travels around hovered card borders. Tracking runs at most once per animation frame and is disabled for coarse pointers and reduced motion. All overlays ignore pointer input.
+V2 adds Docker Compose deployment, RDAP, GitLab, mail-security analysis, conditional URLhaus integration, explicit source outcomes and manual-rescan comparisons. Certificate transparency now has a bounded Cert Spotter fallback that clearly reports partial coverage.
 
-The full production build and five frontend tests passed. Browser checks confirmed the background asset loaded successfully, no horizontal overflow, and the HUD remained within the viewport at widths 390, 754, 820, 1024, and 1440 pixels. Separate interaction checks verified cursor visibility, card spotlight activation/cleanup, a changing border-angle value, and the reduced-motion fallback, with no uncaught browser errors. All three final desktop, tablet, and mobile end-to-end workflows passed (57.2 seconds total). No backend collection or persistence behavior changed.
+The existing React/TypeScript/Express/PostgreSQL stack, Prisma 6.19, all ten tables, original migration, REST endpoints, validation, bounded runner, provenance, normalization, correlation, graph, timeline, findings, export, deletion and existing tests remain. The crimson glass UI, supplied globe artwork, cursor glow and hover effects are preserved. Only username, email and domain investigations are offered.
 
-Verified on **21 November 2026**, Asia/Calcutta. This is a local PERN application, with separate development and test PostgreSQL databases. The production workspace contains no fixture investigations.
+## Implemented modules and separate live checks
 
-## Delivered functionality
+Six independently useful core modules returned real public data. Automated tests mock providers rather than depend on live services.
 
-Implemented: cinematic responsive landing page; live dashboard and paginated history; domain, email-domain, and configured username forms; asynchronous scans; per-source outcomes; PostgreSQL persistence; normalized entities; evidence-backed correlations and classifications; Cytoscape graph and keyboard inspector; Recharts distribution; chronological timeline; finding reasoning; searchable/filterable/paginated evidence; historical timestamps; rescan history; JSON download; confirmed cascading deletion; custom not-found and error states.
+| Module | Implementation | Observed live result |
+| --- | --- | --- |
+| DNS Intelligence | Native DNS; seven record types grouped as one module | example.com: 10 observations |
+| Certificate Transparency | crt.sh JSON; limited Cert Spotter fallback | Certificate references and hostnames returned. An earlier real Docker scan used the fallback after crt.sh failed and correctly reported partial coverage; later primary scans completed. |
+| Domain Registration | IANA bootstrap selects an HTTPS RDAP registry | example.com: public registrar, status, dates and nameservers; final Docker scan stored 7 observations |
+| GitHub Public API | Exact public profile query | octocat: public profile returned, identity unverified |
+| GitLab Public API | Documented exact username query | gitlab: public profile returned without a token, identity unverified |
+| Email Domain Security | SPF, DMARC and MX; explicit null-MX handling | example.com: 3 configuration observations |
+| URLhaus, conditional | Authenticated adapter implemented and mock-tested | No live query: no authorized Auth-Key supplied; correctly disabled and excluded from the six live modules |
+| Authorized Exposure, unavailable | Capability disclosed; no adapter counted | No ownership-verified exposure account/provider supplied |
 
-Implemented safeguards: explicit target scope confirmation, strict validation, loopback-only HTTP binding, origin/host restrictions, request and queue limits, fixed HTTPS provider allowlist, checked/pinned public provider IPs, no redirects, bounded response size, deadlines, no arbitrary URL fetching, and restart reconciliation of interrupted scans. No login screen or authentication is claimed.
+Historical certificates do not prove active infrastructure. Cert Spotter evaluation fallback uses one page, bounded observations, a ten-minute cache and at most one new request per six minutes per process. Provider limits may be stricter. Username matches do not prove common ownership. Email data does not establish mailbox existence or website registrations. Threat reports do not establish current compromise. No raw breach records, credentials, malware payload URLs or private registrant contacts are collected.
 
-## Actual automated results
+Provider interfaces: [IANA RDAP bootstrap](https://data.iana.org/rdap/dns.json), [GitHub users](https://docs.github.com/en/rest/users/users#get-a-user), [GitLab users](https://docs.gitlab.com/api/users/), [Cert Spotter](https://sslmate.com/help/reference/ct_search_api), [URLhaus](https://urlhaus.abuse.ch/api/) and [crt.sh](https://crt.sh/). Terms and availability remain provider-controlled.
 
-| Command / check                                 | Actual result                                                                                                                                                           |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm install --no-audit --no-fund`              | Dependencies installed; exact resolutions saved in `package-lock.json`                                                                                                  |
-| `npm run db:generate`                           | Prisma Client 6.19 generated successfully                                                                                                                               |
-| `prisma migrate diff --from-empty ... --script` | Initial PostgreSQL migration generated and included in source                                                                                                           |
-| `npm run db:migrate`                            | Migration applied successfully to development and dedicated test databases                                                                                              |
-| `npm run typecheck`                             | Both workspaces passed                                                                                                                                                  |
-| `npm run build` (final code)                    | Backend TypeScript and frontend TypeScript/Vite passed                                                                                                                  |
-| `npm test -w backend`                           | **36 passed**: 29 engine/security cases + 7 API/database scenarios                                                                                                      |
-| `npm test -w frontend`                          | **5 passed**                                                                                                                                                            |
-| `npm run test:e2e`                              | **3 passed**, one complete workflow at each viewport                                                                                                                    |
-| Compiled local production smoke check           | SPA HTML returned 200 for `/`, `/dashboard`, `/investigations/new`, and an investigation route; database health returned connected; unknown API returned structured 404 |
+## Database changes and comparison rules
 
-Playwright used installed Microsoft Edge, headless, at desktop **1440 × 1000**, tablet **820 × 1180**, and mobile **390 × 664**. The mobile project uses iPhone 13 emulation settings (device scale factor 3), so PNG pixel dimensions are larger than CSS dimensions. Checks verified no horizontal page overflow at the landing and workspace routes, and no uncaught browser errors. Tables intentionally scroll inside their own containers.
+The original 202611210001_initial migration is unchanged. Additive migration 202611220001_source_outcomes_and_changes adds SourceExecution outcome, baselineScanId and changeSummary; Observation changeStatus, previousObservationId and isNewEntity. No tables or historical evidence are deleted.
 
-Each browser workflow opened the landing/dashboard, submitted an authorized fixture investigation, waited for source completion, opened the graph, used zoom/fit and entity/relationship inspection, viewed timeline/findings/evidence, searched evidence, refreshed the URL-preserved tab, downloaded JSON, rescanned, confirmed retained history, and deleted the investigation. Fixture evidence is visibly labeled **“Fixture DNS — test data only”**, with `fixture: true` metadata. It is injected through a separate test-only server; the normal API never imports that server.
+Both committed migrations ran successfully in Docker and in the isolated test database. Startup uses prisma migrate deploy, with no automatic reset, seed or db push.
 
-API scenarios verify persistence, scan conflict rejection, partial results, all-failed results, actual progress, canonical entity reuse, evidence preservation on rescan, cross-investigation isolation, cascade deletion, restart interruption, and certificate-to-exact-hostname links. External providers are mocked or replaced by fixtures in the automated suite.
+Each source compares against its latest prior complete result from a finished scan. Partial, failed and disabled sources are excluded as complete baselines. Stable fingerprints ignore metadata key order. Volatile RDAP database-refresh timestamps are excluded. Baseline, new, changed, unchanged and not-compared evidence states are retained. A source timeout never declares previous evidence gone. There is no disappearance detector or scheduler.
 
-Earlier checks exposed a domain/path parsing issue and the native DNS module's distinct SOA return shape. Both were fixed. Final checks have no known failures. Cosmetic Node warnings about color-output environment variables do not affect results.
+## Docker files and architecture
 
-## Real source connectivity checks
+Created backend/Dockerfile, frontend/Dockerfile, frontend/nginx.conf, docker-compose.yml, .dockerignore, root .env.example and optional docker-compose.test.yml.
 
-Separate, manual smoke checks called the real adapters without inserting evidence into the live workspace. Domain queries used `example.com`. The GitHub check used the provider's documented `octocat` example account and enabled that adapter only inside the smoke-check process.
+The Node 22 backend image generates Prisma Client, builds TypeScript, retains migration runtime dependencies and runs unprivileged. Nginx serves the production React build, proxies /api, resolves recreated backend containers and handles React route refreshes. PostgreSQL 15 uses the named atlasosint_postgres_data volume. Health checks order startup.
 
-| Source                               | Actual outcome                                                     |
-| ------------------------------------ | ------------------------------------------------------------------ |
-| Native DNS A                         | 2 observations returned                                            |
-| Native DNS AAAA                      | 2 observations returned                                            |
-| Native DNS MX                        | 1 observation returned                                             |
-| Native DNS NS                        | 2 observations returned                                            |
-| Native DNS TXT                       | 2 observations returned                                            |
-| Native DNS CNAME                     | Successful query, 0 observations                                   |
-| Native DNS SOA                       | 1 observation returned                                             |
-| crt.sh certificate transparency JSON | **Unavailable / request failure or timeout** from this environment |
-| GitHub public user API               | 1 unverified public-profile reference returned                     |
+Only 127.0.0.1:5173 is published normally; backend and database have no host ports. The optional test override exposes PostgreSQL on loopback 55433 for tests. The private Compose bridge retains outbound access for public-source queries.
 
-These counts describe that specific smoke-check execution, not seeded application metrics. A missing DNS answer is not evidence of target/account absence. No certificate evidence was invented after the crt.sh failure. CT parsing, hostname scope, historical timestamps, and relationship persistence were tested with explicit fixtures. Live CT end-to-end functionality remains unverified.
+## Exact startup commands
 
-GitHub is disabled by default in `.env.example`; enable `ENABLE_GITHUB=true` to use it. Public-profile identity is always unverified. Email collection only describes the domain, not the mailbox.
+Start Docker Desktop with Linux containers, then:
 
-## Routes and tables
+```powershell
+cd "D:\Aadil Programming\Projects\OSINT Dashboard"
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+docker compose up --build -d
+```
 
-Browser routes: `/`, `/dashboard`, `/investigations`, `/investigations/new`, `/investigations/:id`, plus `?tab=Overview|Graph|Timeline|Findings|Evidence`. Unknown browser routes show a custom not-found page. The README lists all REST endpoints and their inputs.
+For a fresh volume, choose a URL-safe local database password in .env before first startup. For an existing volume, retain its configured password. Open http://127.0.0.1:5173. Docker setup needs no manual Windows PostgreSQL installation, npm ci or separate migration command.
 
-Tables: **Investigation, ScanRun, SourceExecution, Entity, Observation, Relationship, RelationshipEvidence, Finding, FindingEvidence, TimelineEvent**. The initial migration is committed under `backend/prisma/migrations`. Prisma's own `_prisma_migrations` tracks applied migrations.
+```powershell
+docker compose ps
+docker compose logs --tail=100 backend
+docker compose down
+docker compose up -d
+```
 
-## Remaining limitations and unimplemented scope
+Normal shutdown preserves data. Only intentional destructive reset uses docker compose down -v. Existing Windows PostgreSQL data and backend/.env are separate, preserved and not automatically imported into Docker. See README for fresh clone, environment values, extension instructions and the demo checklist.
 
-- Local single-user access only; no authentication, ownership verification, multi-user isolation, or public hosting. The checkbox is scope confirmation, not proof of ownership.
-- In-process scans are not durable. Stop/restart loses active work; startup marks it interrupted. One Node instance only; no background worker service, retry queue, or scheduled scans.
-- crt.sh may be unavailable, slow, return malformed data, or exceed caps. Passive subdomain discovery depends on this source. The UI records failures/partial results rather than fabricating records.
-- GitHub is the sole optional username provider, subject to its API availability and unauthenticated limits. API 404s remain unavailable rather than proof of identity/account absence.
-- All implemented finding classifications are Informational. No vulnerability detection, risk scoring, attribution, breach lookup, or advisory feed is claimed.
-- No WHOIS/RDAP adapter, brute-force enumeration, broad profile scraping, private mailbox access, account-recovery checks, external LLM, or deployment infrastructure is included.
-- Full investigation detail/export currently loads the complete retained history. Evidence listing and investigation history have pagination; very large retained histories need additional detail/timeline pagination and retention controls.
-- Graph inspection supports keyboard selection through a native dropdown. Large graphs use a basic concentric layout and may become crowded near collection limits.
-- Validation and real persistence are tested; these checks are not a penetration test or production security certification.
+## Executed tests and actual outcomes
 
-The download contains source and documentation, not database files, credentials, `node_modules`, or generated build directories. Follow README setup commands to install it. Screenshots with fixture labels demonstrate the tested UI only.
+| Check | Result |
+| --- | --- |
+| TypeScript checks | Both workspaces passed |
+| Backend and frontend production builds | Passed |
+| Prisma generation and committed migrations | Passed; subsequent startup reports no pending migrations |
+| Backend tests | 55 passed: 29 engine, 10 API integration, 16 module tests |
+| Frontend tests | 5 passed |
+| Playwright fixture workflows | 3 passed: desktop, tablet and mobile |
+| Docker Compose build | Backend and frontend images built |
+| Docker startup | PostgreSQL, backend and frontend healthy |
+| Actual Docker browser workflow | Real example.com investigation; source results, all five tabs, graph, export, rescan and comparison passed; zero browser page errors |
+| Persistence | Normal down then up -d --wait retained the same 4 scans, 124 entities and 547 observations |
+| Routing | Health API 200; direct investigation route refresh 200; unknown API route 404 |
+| Normal host ports | Only loopback frontend 5173 published |
 
-## Glassmorphism and technical-effects revision
+The final real-domain rescan reported 0 new entities, 7 new observations, 0 changed and 162 unchanged observations across four comparable sources. These are collected results, not fixed demo statistics. URLhaus correctly reported disabled.
 
-Applied the supplied visual reference more consistently across the interface: shared translucent charcoal panels, frosted navigation/sidebar, reflective top edges, crimson corner light, hover illumination, technical corner brackets, brighter evidence graph accents, and a subtle background grid. Original globe artwork now includes a slow scan sweep, an orbital highlight, and pulsing node rings. Tables retain opaque surfaces for readability.
+Mocked tests separately exercise changed observations, failed-rescan evidence preservation, empty/disabled outcomes, timeouts, malformed and scope-mismatched provider responses, deduplication, null MX and transport failures, and safe threat metadata. Fixtures remain in the test-only entry point and cannot be injected through the production API.
 
-Rebuilt the complete application successfully. The five frontend tests and all three desktop/tablet/mobile Playwright workflows passed after this revision. Backend behavior was unchanged; the earlier 36 passing backend tests remain the backend verification record.
+Screenshots capture the real Docker overview, graph and comparison separately from fixture-based responsive screenshots. Containers were left running for the local demonstration.
 
-A separate browser inspection confirmed the actual computed capability-card surface was `rgba(17, 18, 24, 0.62)` with `blur(20px) saturate(1.45)`, and investigation panels used the same real backdrop filter. Checks confirmed the floating intelligence card remained visible without horizontal page overflow at widths 390, 754, 820, 1024, and 1440 pixels. Under `prefers-reduced-motion: reduce`, all added decorative animation names computed to `none`. Updated screenshots are included in the outputs. No new dependencies, source integrations, or data collection behaviors were introduced.
+## Limitations and public-deployment work
+
+The local demo is ready and runtime-verified. Public deployment is not ready: there is no authentication or user isolation. Keep the loopback binding. Public hosting requires authentication, authorization, user/data isolation, operational hardening and dependency remediation.
+
+The final lockfile audit reports 4 high, 0 critical and 0 moderate advisories in the retained Prisma CLI chain: prisma, @prisma/config, effect and deepmerge-ts. Targeted Vitest and Zod security upgrades removed other reported issues. npm's suggested remaining fix requires a Prisma major upgrade, which was not forced because the brief prioritizes Prisma compatibility. These advisories remain unresolved.
+
+Jobs run in one backend process with bounded concurrency. Active work is not durable across shutdown; startup marks interrupted runs. Rescans are manual. Provider outages, redaction, rate limits, partial fallback coverage and credentials apply. Very large complete histories need additional pagination and retention controls. No image OSINT, Redis, ML, LLM, intrusive account enumeration, broad social-platform scraping, credential collection or continuous monitoring was added.

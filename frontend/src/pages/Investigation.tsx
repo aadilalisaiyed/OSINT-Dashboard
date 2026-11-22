@@ -271,6 +271,41 @@ export function Overview({
   const colors = ['#ff233e', '#ad1a30', '#e25b6e', '#6f3342', '#c9a3ad', '#7f7f91'];
   return (
     <>
+      {data.comparison && (
+        <Panel
+          title="Changes and scan history"
+          aside={<span className="muted">Manual rescans only</span>}
+        >
+          <div className="panel-pad">
+            <p>
+              {data.comparison.comparedSources
+                ? `${data.comparison.newObservations} new observations · ${data.comparison.changedObservations} changed · ${data.comparison.unchangedObservations} unchanged · ${data.comparison.newEntities} newly discovered entities`
+                : 'Baseline scan: run a rescan to compare successful module results.'}
+            </p>
+            <p className="input-help">{data.comparison.notice}</p>
+            <div className="scan-history">
+              {data.scans.map((run) => (
+                <details key={run.id}>
+                  <summary>
+                    <DateText value={run.startedAt} /> · {run.status} · {run.id.slice(0, 8)}
+                  </summary>
+                  {run.sources.map((source) => (
+                    <p key={source.id}>
+                      {source.sourceName}:{' '}
+                      {source.status === 'partial'
+                        ? 'partial'
+                        : (source.outcome ?? source.status)}
+                      {source.baselineScanId
+                        ? ` · compared with ${source.baselineScanId.slice(0, 8)}`
+                        : ''}
+                    </p>
+                  ))}
+                </details>
+              ))}
+            </div>
+          </div>
+        </Panel>
+      )}
       <div className="overview-grid">
         <Panel title="Target information">
           <dl className="target-info">
@@ -357,7 +392,13 @@ export function Overview({
               <div className="source-result" key={source.id}>
                 <div>
                   <strong>{source.sourceName}</strong>
-                  <Status value={source.status} />
+                  <Status
+                    value={
+                      source.status === 'partial'
+                        ? 'partial'
+                        : (source.outcome ?? source.status)
+                    }
+                  />
                 </div>
                 <p>
                   {source.errorMessage ??
@@ -367,6 +408,17 @@ export function Overview({
                         ? 'Collecting public records…'
                         : 'Waiting for execution.')}
                 </p>
+                {source.completedAt && (
+                  <p>
+                    Last checked <DateText value={source.completedAt} />
+                  </p>
+                )}
+                {source.changeSummary && source.baselineScanId && (
+                  <p>
+                    {source.changeSummary.new ?? 0} new · {source.changeSummary.changed ?? 0}{' '}
+                    changed · {source.changeSummary.unchanged ?? 0} unchanged
+                  </p>
+                )}
               </div>
             ))}
           </div>
@@ -384,6 +436,7 @@ export function Overview({
               <button key={item.id} onClick={() => onEvidence(item.id)}>
                 <div>
                   <span className="status">{item.type}</span>
+                  {item.changeStatus && <Status value={item.changeStatus} />}
                   <span className="mono break-anywhere">{item.value}</span>
                 </div>
                 <span>
@@ -532,7 +585,11 @@ function SafeSourceLink({ url }: { url?: string }) {
     const parsed = new URL(url);
     if (
       parsed.protocol !== 'https:' ||
-      !['crt.sh', 'github.com', 'api.github.com'].includes(parsed.hostname)
+      !parsed.hostname ||
+      parsed.username ||
+      parsed.password ||
+      parsed.port ||
+      !/^[a-z0-9.-]+$/i.test(parsed.hostname)
     )
       return <span className="muted">Reference unavailable</span>;
   } catch {
@@ -693,8 +750,14 @@ function Evidence({
                   <tr key={item.id}>
                     <td>
                       <span className="status">{item.type}</span>
+                      {item.changeStatus && <Status value={item.changeStatus} />}
                       <p className="mono break-anywhere">{item.value}</p>
                       <span className="small-muted">Scan {item.scanRunId.slice(0, 8)}</span>
+                      {item.previousObservationId && (
+                        <p className="small-muted">
+                          Previous evidence {item.previousObservationId.slice(0, 8)}
+                        </p>
+                      )}
                     </td>
                     <td>{item.source}</td>
                     <td>
